@@ -205,6 +205,7 @@ static void processRecordCb(pycalcRecord* rec)
             ctx->code = code;
         }
         auto ret = PyWrapper::eval(ctx->bytecode, args, (rec->tpro == 1));
+        ret = Util::handleCommonRecordFields(reinterpret_cast<dbCommon*>(rec), ret);
 
         rec->nevl = 0;
         typedef long (*convertRoutineCast)(const void*, void*, void*);
@@ -291,6 +292,8 @@ static void processRecordCb(pycalcRecord* rec)
             // Don't assign any value to the record if Python code didn't return anything
         }
         ctx->processCbStatus = 0;
+
+    } catch (PyWrapper::EvalError& e) {
 
     } catch (std::exception& e) {
         if (rec->tpro == 1) {

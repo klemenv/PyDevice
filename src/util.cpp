@@ -4,7 +4,10 @@
 \*************************************************************************/
 
 #include "util.h"
+#include <alarm.h>
+#include <dbCommon.h>
 #include <envDefs.h>
+#include <epicsTime.h>
 #include <cctype>
 #include <stdexcept>
 
@@ -292,6 +295,103 @@ long getEnvConfig(const std::string& name, long defval)
     }
 
     return value;
+}
+
+Variant handleCommonRecordFields(dbCommon* rec, const Variant& ret)
+{
+    if (ret.type != Variant::Type::MAP) {
+        return ret;
+    }
+
+    auto fields = ret.get_map();
+
+    auto timeIt = fields.find("TIME");
+    if (timeIt != fields.end() && rec != nullptr && rec->tse == epicsTimeEventDeviceTime) {
+        if (timeIt->second.type == Variant::Type::VECTOR_LONG) {
+            auto vals = timeIt->second.get_long_array();
+            if (vals.size() != 2) {
+                throw Variant::ConvertError("TIME list must have 2 elements [secPastEpoch, nsec]");
+            }
+            rec->time.secPastEpoch = static_cast<epicsUInt32>(vals[0]);
+            rec->time.nsec = static_cast<epicsUInt32>(vals[1]);
+        } else {
+            double ts = timeIt->second.get_double();
+            rec->time.secPastEpoch = static_cast<epicsUInt32>(ts);
+            rec->time.nsec = static_cast<epicsUInt32>((ts - rec->time.secPastEpoch) * 1e9);
+        }
+    }
+
+    auto statIt = fields.find("STAT");
+    auto sevrIt = fields.find("SEVR");
+    if (statIt != fields.end() || sevrIt != fields.end()) {
+        epicsEnum16 newStat = epicsAlarmNone;
+        epicsEnum16 newSevr = epicsSevNone;
+
+        if (statIt != fields.end()) {
+            if (statIt->second.type == Variant::Type::STRING) {
+                std::string s = statIt->second.get_string();
+                bool found = false;
+                for (int i = 0; i < ALARM_NSTATUS; i++) {
+                    if (s == epicsAlarmConditionStrings[i]) {
+                        newStat = static_cast<epicsEnum16>(i);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    throw Variant::ConvertError("Invalid STAT value: " + s);
+                }
+            } else {
+                long long v = statIt->second.get_long();
+                if (v < 0 || v >= ALARM_NSTATUS) {
+                    throw Variant::ConvertError("STAT value out of range");
+                }
+                newStat = static_cast<epicsEnum16>(v);
+            }
+        }
+
+        if (sevrIt != fields.end()) {
+            if (sevrIt->second.type == Variant::Type::STRING) {
+                std::string s = sevrIt->second.get_string();
+                bool found = false;
+                for (int i = 0; i < ALARM_NSEV; i++) {
+                    if (s == epicsAlarmSeverityStrings[i]) {
+                        newSevr = static_cast<epicsEnum16>(i);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    throw Variant::ConvertError("Invalid SEVR value: " + s);
+                }
+            } else {
+                long long v = sevrIt->second.get_long();
+                if (v < 0 || v >= ALARM_NSEV) {
+                    throw Variant::ConvertError("SEVR value out of range");
+                }
+                newSevr = static_cast<epicsEnum16>(v);
+            }
+        }
+
+        if (statIt == fields.end() && newSevr != epicsSevNone) {
+            newStat = epicsAlarmSoft;
+        }
+        if (sevrIt == fields.end() && newStat != epicsAlarmNone) {
+            newSevr = epicsSevInvalid;
+        }
+
+        if (rec != nullptr && rec->nsev < newSevr) {
+            rec->nsta = newStat;
+            rec->nsev = newSevr;
+        }
+    }
+
+    auto valIt = fields.find("VAL");
+    if (valIt != fields.end()) {
+        return valIt->second;
+    }
+
+    return Variant();
 }
 
 }; // namespace Util

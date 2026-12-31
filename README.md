@@ -217,6 +217,49 @@ record(stringout, "PyDev:Log") {
 ```
 
 
+### Returning dictionary to update record fields
+
+By default, the value returned by Python code is converted and assigned to the record's `VAL` field. If the Python expression evaluates to a `dict`, PyDevice treats dictionary keys as record fields:
+
+* `VAL`: Extracted and converted to the record's value field (optional for output records).
+* `TIME`: Updates the record's timestamp (`TIME` field) in `epicsTime` format (seconds since the EPICS epoch `1990-01-01 00:00:00 UTC`), provided either as a `float`/`int` or as a 2-element `[secPastEpoch, nsec]` list.
+* `STAT`: Sets the record's alarm status (`NSTA` -> `STAT`) using an EPICS alarm status string (e.g. `"NO_ALARM"`, `"READ"`, `"WRITE"`, `"COMM"`, `"TIMEOUT"`, `"CALC"`, `"SOFT"`, `"HIHI"`, `"HIGH"`, `"LOW"`, `"LOLO"`, `"STATE"`) or integer index. Defaults to `"SOFT"` if only `SEVR` is provided.
+* `SEVR`: Sets the record's alarm severity (`NSEV` -> `SEVR`) using an EPICS severity string (`"NO_ALARM"`, `"MINOR"`, `"MAJOR"`, `"INVALID"`) or integer (`0`-`3`). Defaults to `"INVALID"` if only `STAT` is provided.
+
+> **Note:** EPICS only preserves device-supplied timestamps when `TSE` is set to `-2` (`epicsTimeEventDeviceTime`) in the database record. If `TSE` is not `-2`, PyDevice ignores the `TIME` key and EPICS assigns the timestamp as usual.
+
+Example using an `ai` record with `TSE` set to `-2`:
+
+```
+record(ai, "PyDev:Test:Sensor") {
+    field(DTYP, "pydev")
+    field(INP,  "@read_sensor()")
+    field(TSE,  "-2")
+    field(SCAN, "1 second")
+}
+```
+
+With the corresponding Python function (converting Unix `time.time()` to EPICS epoch by subtracting `631152000` seconds):
+
+```python
+import time
+
+EPICS_EPOCH_OFFSET = 631152000  # seconds between 1970-01-01 and 1990-01-01
+
+def read_sensor():
+    return {
+        "VAL": 23.5,
+        "TIME": time.time() - EPICS_EPOCH_OFFSET,
+    }
+```
+
+You can also pass a `[secPastEpoch, nsec]` list for nanosecond precision, or push a dictionary via `pydev.iointr()`:
+
+```python
+pydev.iointr("sensor_update", {"VAL": 42, "TIME": [1135900800, 500000000]})
+```
+
+
 ### Support for concurrent record processing
 
 PyDevice supports processing multiple pydev records at the same time. WhilePython protects the interpreted code with GIL, many of the built-in functions as well as external modules support releasing GIL when doing IO bound or CPU intensive operations. This works well for parallel processing with Python threads, and now PyDevice also supports processing multiple `pydev` records in

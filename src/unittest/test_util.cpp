@@ -1,6 +1,9 @@
 #include <util.h>
 #include <pywrapper.h>
 
+#include <alarm.h>
+#include <dbCommon.h>
+#include <epicsTime.h>
 #include <epicsUnitTest.h>
 #include <testMain.h>
 
@@ -164,9 +167,92 @@ struct TestReplace {
     }
 };
 
+struct TestRecordFields {
+    static void handleFields()
+    {
+        dbCommon rec{};
+        rec.time.secPastEpoch = 10;
+        rec.time.nsec = 20;
+
+        // Non-map passes through unchanged
+        Variant scalar(42LL);
+        testOk1(Util::handleCommonRecordFields(&rec, scalar).get_long() == 42);
+        testOk1(rec.time.secPastEpoch == 10 && rec.time.nsec == 20);
+
+        // TSE != -2 ignores TIME
+        rec.tse = 0;
+        std::map<std::string, Variant> fields = {
+            {"VAL", Variant(99LL)},
+            {"TIME", Variant(1000.5)}
+        };
+        testOk1(Util::handleCommonRecordFields(&rec, Variant(fields)).get_long() == 99);
+        testOk1(rec.time.secPastEpoch == 10 && rec.time.nsec == 20);
+
+        // TSE == -2 updates TIME from float
+        rec.tse = epicsTimeEventDeviceTime;
+        testOk1(Util::handleCommonRecordFields(&rec, Variant(fields)).get_long() == 99);
+        testOk1(rec.time.secPastEpoch == 1000);
+        testOk1(rec.time.nsec == 500000000);
+
+        // TSE == -2 updates TIME from [sec, nsec] list
+        std::map<std::string, Variant> fieldsList = {
+            {"TIME", Variant(std::vector<long long int>{2000, 123456789})}
+        };
+        testOk1(Util::handleCommonRecordFields(&rec, Variant(fieldsList)).type == Variant::Type::NONE);
+        testOk1(rec.time.secPastEpoch == 2000 && rec.time.nsec == 123456789);
+
+        // STAT and SEVR by string
+        rec.nsta = epicsAlarmNone;
+        rec.nsev = epicsSevNone;
+        std::map<std::string, Variant> alarmStr = {
+            {"VAL", Variant(1LL)},
+            {"STAT", Variant(std::string("COMM"))},
+            {"SEVR", Variant(std::string("MAJOR"))}
+        };
+        testOk1(Util::handleCommonRecordFields(&rec, Variant(alarmStr)).get_long() == 1);
+        testOk1(rec.nsta == epicsAlarmComm && rec.nsev == epicsSevMajor);
+
+        // Lower severity does not overwrite higher existing nsev
+        std::map<std::string, Variant> lowerAlarm = {
+            {"STAT", Variant(static_cast<long long>(epicsAlarmRead))},
+            {"SEVR", Variant(static_cast<long long>(epicsSevMinor))}
+        };
+        Util::handleCommonRecordFields(&rec, Variant(lowerAlarm));
+        testOk1(rec.nsta == epicsAlarmComm && rec.nsev == epicsSevMajor);
+
+        // STAT only defaults SEVR to INVALID; SEVR only defaults STAT to SOFT
+        rec.nsta = epicsAlarmNone;
+        rec.nsev = epicsSevNone;
+        Util::handleCommonRecordFields(&rec, Variant(std::map<std::string, Variant>{{"STAT", Variant(std::string("TIMEOUT"))}}));
+        testOk1(rec.nsta == epicsAlarmTimeout && rec.nsev == epicsSevInvalid);
+
+        rec.nsta = epicsAlarmNone;
+        rec.nsev = epicsSevNone;
+        Util::handleCommonRecordFields(&rec, Variant(std::map<std::string, Variant>{{"SEVR", Variant(std::string("MINOR"))}}));
+        testOk1(rec.nsta == epicsAlarmSoft && rec.nsev == epicsSevMinor);
+
+        // Invalid STAT or SEVR throws ConvertError
+        bool threw = false;
+        try {
+            Util::handleCommonRecordFields(&rec, Variant(std::map<std::string, Variant>{{"STAT", Variant(std::string("BAD_STAT"))}}));
+        } catch (const Variant::ConvertError&) {
+            threw = true;
+        }
+        testOk1(threw);
+
+        threw = false;
+        try {
+            Util::handleCommonRecordFields(&rec, Variant(std::map<std::string, Variant>{{"SEVR", Variant(99LL)}}));
+        } catch (const Variant::ConvertError&) {
+            threw = true;
+        }
+        testOk1(threw);
+    }
+};
+
 MAIN(testutil)
 {
-    testPlan(84);
+    testPlan(100);
     TestReplace::basic();
     TestReplace::multipleInstances();
     TestReplace::singleChar();
@@ -179,6 +265,7 @@ MAIN(testutil)
     TestEscape::singleQuote();
 
     TestJoin::simple();
+    TestRecordFields::handleFields();
 
     return testDone();
 }

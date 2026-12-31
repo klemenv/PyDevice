@@ -9,6 +9,8 @@
 #include <epicsTypes.h>
 
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -24,6 +26,7 @@ private:
     std::vector<unsigned long long int> vu;
     std::vector<double> vd;
     std::vector<std::string> vs;
+    std::shared_ptr<std::map<std::string, Variant>> m;
 
 public:
     enum class Type
@@ -38,6 +41,7 @@ public:
         VECTOR_LONG,
         VECTOR_UNSIGNED,
         VECTOR_STRING,
+        MAP,
     } type{Type::NONE};
 
     class ConvertError : public std::exception
@@ -65,6 +69,7 @@ public:
     Variant(const std::vector<unsigned long long int>& val);
     Variant(const std::vector<double>& val);
     Variant(const std::vector<std::string>& val);
+    Variant(const std::map<std::string, Variant>& val);
 
     // Helper c'tors for EPICS types
     Variant(const signed char val)        : Variant(static_cast<const long long int>(val)){};
@@ -100,6 +105,7 @@ public:
     std::vector<unsigned long long int> get_unsigned_array() const;
     std::vector<double> get_double_array() const;
     std::vector<std::string> get_string_array() const;
+    std::map<std::string, Variant> get_map() const;
 };
 
 #endif // VARIANT_H

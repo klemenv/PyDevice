@@ -6,9 +6,13 @@
 #ifndef UTIL_H
 #define UTIL_H
 
+#include "variant.h"
+
 #include <string>
 #include <map>
 #include <vector>
+
+struct dbCommon;
 
 namespace Util {
 
@@ -17,6 +21,7 @@ std::string replaceMacro(const std::string& text, const std::string& macro, cons
 std::string escape(const std::string& text);
 std::string join(const std::vector<std::string>& tokens, const std::string& glue);
 long getEnvConfig(const std::string& name, long defval);
+Variant handleCommonRecordFields(dbCommon* rec, const Variant& ret);
 
 };
 

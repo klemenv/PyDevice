@@ -98,6 +98,7 @@ static void processRecordCb(stringoutRecord* rec)
             ctx->code = code;
         }
         auto ret = PyWrapper::eval(ctx->bytecode, args, (rec->tpro == 1));
+        ret = Util::handleCommonRecordFields(reinterpret_cast<dbCommon*>(rec), ret);
         std::string val;
         try {
             val = ret.get_string();

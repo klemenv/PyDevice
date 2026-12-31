@@ -99,7 +99,9 @@ static void processRecordCb(lsiRecord* rec)
             ctx->bytecode = PyWrapper::compile(code, (rec->tpro == 1));
             ctx->code = code;
         }
-        std::string val = PyWrapper::eval(ctx->bytecode, args, (rec->tpro == 1)).get_string();
+        auto ret = PyWrapper::eval(ctx->bytecode, args, (rec->tpro == 1));
+        ret = Util::handleCommonRecordFields(reinterpret_cast<dbCommon*>(rec), ret);
+        std::string val = ret.get_string();
         strncpy(rec->val, val.c_str(), rec->sizv - 1);
         rec->val[rec->sizv - 1] = 0;
         rec->len = strlen(rec->val) + 1;

@@ -212,6 +212,7 @@ static void processRecordCb(waveformRecord* rec)
             ctx->code = code;
         }
         auto val = PyWrapper::eval(ctx->bytecode, args, (rec->tpro == 1));
+        val = Util::handleCommonRecordFields(reinterpret_cast<dbCommon*>(rec), val);
 
         if (rec->ftvl == menuFtypeFLOAT || rec->ftvl == menuFtypeDOUBLE) {
             std::vector<double> arr = val.get_double_array();

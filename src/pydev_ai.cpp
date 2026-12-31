@@ -106,7 +106,9 @@ static void processRecordCb(aiRecord* rec)
             ctx->bytecode = PyWrapper::compile(code, (rec->tpro == 1));
             ctx->code = code;
         }
-        double val = PyWrapper::eval(ctx->bytecode, args, (rec->tpro == 1)).get_double();
+        auto ret = PyWrapper::eval(ctx->bytecode, args, (rec->tpro == 1));
+        ret = Util::handleCommonRecordFields(reinterpret_cast<dbCommon*>(rec), ret);
+        double val = ret.get_double();
 
         val = (val * rec->aslo) + rec->aoff;
         if (rec->smoo == 0.0 || rec->udf)

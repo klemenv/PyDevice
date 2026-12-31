@@ -343,6 +343,53 @@ bool PyWrapper::convert(void* in_, Variant& out)
         return true;
     }
 
+    if (PyDict_Check(in)) {
+        std::map<std::string, Variant> m;
+        PyObject* key = nullptr;
+        PyObject* val = nullptr;
+        Py_ssize_t pos = 0;
+
+        while (PyDict_Next(in, &pos, &key, &val)) {
+            std::string k;
+#if PY_MAJOR_VERSION < 3
+            if (PyString_Check(key)) {
+                const char* ckey = PyString_AsString(key);
+                if (ckey == nullptr && PyErr_Occurred()) {
+                    PyErr_Clear();
+                    return false;
+                }
+                k = ckey;
+            } else
+#endif
+            if (PyUnicode_Check(key)) {
+                PyObject* tmp = PyUnicode_AsASCIIString(key);
+                if (tmp == nullptr) {
+                    PyErr_Clear();
+                    return false;
+                }
+                const char* ckey = PyBytes_AsString(tmp);
+                if (ckey == nullptr && PyErr_Occurred()) {
+                    Py_XDECREF(tmp);
+                    PyErr_Clear();
+                    return false;
+                }
+                k = ckey;
+                Py_XDECREF(tmp);
+            } else {
+                return false;
+            }
+
+            Variant v;
+            if (!convert(val, v)) {
+                return false;
+            }
+            m[k] = v;
+        }
+
+        out = Variant(m);
+        return true;
+    }
+
     // We don't support this type
     return false;
 }

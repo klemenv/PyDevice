@@ -14,6 +14,7 @@ PROD_LIBS = Com
 TESTPROD_HOST += testutil
 testutil_SRCS += test_util.cpp
 testutil_SRCS += util.cpp
+testutil_SRCS += variant.cpp
 TESTS += testutil
 
 TESTPROD_HOST += testpywrapper

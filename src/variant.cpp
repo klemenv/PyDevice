@@ -51,6 +51,11 @@ Variant::Variant(const std::vector<std::string> &val)
     , type(Type::VECTOR_STRING)
 {}
 
+Variant::Variant(const std::map<std::string, Variant>& val)
+    : m(std::make_shared<std::map<std::string, Variant>>(val))
+    , type(Type::MAP)
+{}
+
 bool Variant::get_bool() const
 {
     if (type == Type::BOOL) {
@@ -243,6 +248,15 @@ std::vector<std::string> Variant::get_string_array() const
         return out;
     } else if (type == Type::VECTOR_STRING) {
         return vs;
+    } else {
+        throw ConvertError();
+    }
+}
+
+std::map<std::string, Variant> Variant::get_map() const
+{
+    if (type == Type::MAP && m) {
+        return *m;
     } else {
         throw ConvertError();
     }

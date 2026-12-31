@@ -82,12 +82,24 @@ struct TestPyWrapper {
         testOk1(PyWrapper::exec("[1,2,3]").get_unsigned_array() == cmpulli);
         testOk1(PyWrapper::exec("[1,2,3]").get_double_array() == cmpd);
         testOk1(PyWrapper::exec("[1,2,3]").get_string_array() == cmps);
+
+        auto d = PyWrapper::exec("{'VAL': 42, 'TIME': 123.5}");
+        testOk1(d.type == Variant::Type::MAP);
+        testOk1(d.get_map().at("VAL").get_long() == 42);
+        testOk1(d.get_map().at("TIME").get_double() == 123.5);
+        testExcept(d.get_long());
+
+        auto dl = PyWrapper::exec("{'VAL': [1, 2, 3]}");
+        testOk1(dl.type == Variant::Type::MAP);
+        testOk1(dl.get_map().at("VAL").get_long_array() == cmplli);
+
+        testExcept(PyWrapper::exec("{1: 2}"));
     }
 };
 
 MAIN(testpywrapper)
 {
-    testPlan(48);
+    testPlan(55);
 
     TestPyWrapper::init();
     TestPyWrapper::returnFromEval();

@@ -145,3 +145,27 @@ record(stringout, "PyDev:Threads:Print2") {
   field(DTYP, "pydev")
   field(OUT,  "@print(time.asctime() + ': 2Hz timer')")
 }
+
+# Returning dictionary to update VAL, TIME, STAT and SEVR
+record(ai, "PyDev:Dict:Time") {
+  field(DTYP, "pydev")
+  field(INP,  "@{'VAL': VAL + 1, 'TIME': time.time() - 631152000}")
+  field(TSE,  "-2")
+  field(DESC, "Update VAL and TIME from Python dict")
+}
+record(longin, "PyDev:Dict:TimeList") {
+  field(DTYP, "pydev")
+  field(INP,  "@{'VAL': 42, 'TIME': [1135900800, 500000000]}")
+  field(TSE,  "-2")
+  field(DESC, "Update VAL and TIME sec, nsec from dict")
+}
+record(ai, "PyDev:Dict:Alarm") {
+  field(DTYP, "pydev")
+  field(INP,  "@{'VAL': VAL, 'STAT': 'COMM', 'SEVR': 'MAJOR'} if VAL > 10 else {'VAL': VAL}")
+  field(DESC, "Update STAT and SEVR conditionally")
+}
+record(ai, "PyDev:Dict:TimeIgnored") {
+  field(DTYP, "pydev")
+  field(INP,  "@{'VAL': 3.14, 'TIME': 1000.0}")
+  field(DESC, "TIME ignored when TSE != -2")
+}
