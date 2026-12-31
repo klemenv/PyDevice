@@ -103,16 +103,77 @@ struct TestReplace {
         testOk1(Util::getMacros("%VAL%A%").size() == 2); // %VAL%, A and a leftover %
         testOk1(Util::getMacros("VAL%A%").size() == 2);
     }
+
+    static void pythonStrings()
+    {
+        // Plain strings: bare macro names inside quotes should not be matched or replaced
+        testOk1(Util::getMacros("print('this is a string with VAL')").empty());
+        testOk1(Util::replaceMacro("print('this is a string with VAL')", "VAL", "pydevVAL") == "print('this is a string with VAL')");
+        testOk1(Util::replaceMacro("print(\"VAL\")", "VAL", "pydevVAL") == "print(\"VAL\")");
+        testOk1(Util::replaceMacro("'''VAL''' + VAL", "VAL", "pydevVAL") == "'''VAL''' + pydevVAL");
+        testOk1(Util::replaceMacro("\"\"\"VAL\"\"\" + VAL", "VAL", "pydevVAL") == "\"\"\"VAL\"\"\" + pydevVAL");
+        testOk1(Util::replaceMacro("'escaped \\' VAL\\\\' + VAL", "VAL", "pydevVAL") == "'escaped \\' VAL\\\\' + pydevVAL");
+        testOk1(Util::replaceMacro("r'raw VAL' + VAL", "VAL", "pydevVAL") == "r'raw VAL' + pydevVAL");
+
+        // Dict literal: key 'VAL' untouched, value VAL replaced
+        testOk1(Util::getMacros("{'VAL': VAL + 1, 'TIME': 1}").size() == 1);
+        testOk1(Util::replaceMacro("{'VAL': VAL + 1, 'TIME': 1}", "VAL", "pydevVAL") == "{'VAL': pydevVAL + 1, 'TIME': 1}");
+
+        // f-strings: replace inside {}, ignore outside {} and in {{}} or nested strings
+        testOk1(Util::getMacros("f'This should print {VAL}'").size() == 1);
+        testOk1(Util::replaceMacro("f'This should print {VAL}'", "VAL", "pydevVAL") == "f'This should print {pydevVAL}'");
+        testOk1(Util::replaceMacro("F\"VAL is {VAL:.2f}\"", "VAL", "pydevVAL") == "F\"VAL is {pydevVAL:.2f}\"");
+        testOk1(Util::replaceMacro("rf'{{VAL}} and {VAL}'", "VAL", "pydevVAL") == "rf'{{VAL}} and {pydevVAL}'");
+        testOk1(Util::replaceMacro("f\"{{VAL}} and { {'VAL': VAL} }\"", "VAL", "pydevVAL") == "f\"{{VAL}} and { {'VAL': pydevVAL} }\"");
+    }
+
+    static void edgeCases()
+    {
+        // Empty strings and quotes inside opposite quotes
+        testOk1(Util::replaceMacro("'' + VAL", "VAL", "pydevVAL") == "'' + pydevVAL");
+        testOk1(Util::replaceMacro("\"\" + VAL", "VAL", "pydevVAL") == "\"\" + pydevVAL");
+        testOk1(Util::replaceMacro("\"it's VAL\" + VAL", "VAL", "pydevVAL") == "\"it's VAL\" + pydevVAL");
+        testOk1(Util::replaceMacro("'say \"VAL\"' + VAL", "VAL", "pydevVAL") == "'say \"VAL\"' + pydevVAL");
+
+        // Comments: # outside strings is a comment, # inside strings is literal
+        testOk1(Util::replaceMacro("# VAL in comment\nVAL", "VAL", "pydevVAL") == "# VAL in comment\npydevVAL");
+        testOk1(Util::replaceMacro("'# not a comment' + VAL", "VAL", "pydevVAL") == "'# not a comment' + pydevVAL");
+        testOk1(Util::getMacros("# VAL\nNAME").size() == 1);
+
+        // Real pydevtest.db patterns
+        testOk1(Util::replaceMacro("print(f'NAME: val={VAL}')", "NAME", "pydevNAME") == "print(f'NAME: val={VAL}')");
+        testOk1(Util::replaceMacro("print(f'NAME: val={VAL}')", "VAL", "pydevVAL") == "print(f'NAME: val={pydevVAL}')");
+        testOk1(Util::replaceMacro("[v.upper() for v in %VAL%]", "VAL", "pydevVAL") == "[v.upper() for v in pydevVAL]");
+        testOk1(Util::replaceMacro("ThisIsRecord%VAL%", "VAL", "pydevVAL") == "ThisIsRecordpydevVAL");
+
+        // f-string conversions, nested lookups, and escaped braces
+        testOk1(Util::replaceMacro("f'{VAL!r}'", "VAL", "pydevVAL") == "f'{pydevVAL!r}'");
+        testOk1(Util::replaceMacro("f\"{d['VAL'] + VAL}\"", "VAL", "pydevVAL") == "f\"{d['VAL'] + pydevVAL}\"");
+        testOk1(Util::replaceMacro("f'}} {VAL} {{'", "VAL", "pydevVAL") == "f'}} {pydevVAL} {{'");
+
+        // Sequential multi-macro replacement
+        std::string s = "func(VAL, 'VAL', A, \"A\", B)";
+        s = Util::replaceMacro(s, "VAL", "pydevVAL");
+        s = Util::replaceMacro(s, "A", "pydevA");
+        s = Util::replaceMacro(s, "B", "pydevB");
+        testOk1(s == "func(pydevVAL, 'VAL', pydevA, \"A\", pydevB)");
+
+        // Malformed / unclosed quotes and trailing backslash must not crash or read OOB
+        testOk1(Util::replaceMacro("'unclosed VAL", "VAL", "pydevVAL") == "'unclosed VAL");
+        testOk1(Util::replaceMacro("VAL + 'unclosed\\", "VAL", "pydevVAL") == "pydevVAL + 'unclosed\\");
+    }
 };
 
 MAIN(testutil)
 {
-    testPlan(53);
+    testPlan(84);
     TestReplace::basic();
     TestReplace::multipleInstances();
     TestReplace::singleChar();
     TestReplace::injectDelimiter();
     TestReplace::inTheMiddleOfText();
+    TestReplace::pythonStrings();
+    TestReplace::edgeCases();
 
     TestEscape::newLine();
     TestEscape::singleQuote();
